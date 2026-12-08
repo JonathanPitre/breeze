@@ -1,0 +1,381 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "semanticCommits": "enabled",
+  "semanticCommitType": "chore",
+  "semanticCommitScope": "deps",
+  "labels": [
+    "dependencies"
+  ],
+  "reviewers": [
+    "toddhebebrand"
+  ],
+  "minimumReleaseAge": "3 days",
+  "internalChecksFilter": "strict",
+  "prConcurrentLimit": 20,
+  "prHourlyLimit": 2,
+  "vulnerabilityAlerts": {
+    "enabled": false
+  },
+  "enabledManagers": [
+    "npm",
+    "gomod",
+    "cargo",
+    "github-actions",
+    "dockerfile",
+    "docker-compose"
+  ],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/__tests__/**",
+    "**/__fixtures__/**",
+    "**/testdata/**",
+    "load-tests/**",
+    "tools/**",
+    "scripts/**",
+    ".oss-scanner/**"
+  ],
+  "postUpdateOptions": [
+    "gomodTidy"
+  ],
+  "packageRules": [
+    {
+      "description": "Majors open only when ticked on the Dependency Dashboard",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Green minor, patch and digest updates merge through the merge queue; 0.x versions and base-image tag bumps stay manual",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest",
+        "pinDigest"
+      ],
+      "matchCurrentVersion": "!/^v?0\\./",
+      "automerge": true
+    },
+    {
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "Left alone, as under Dependabot: pnpm security overrides and toolchain pins (.nvmrc-matched Node, pnpm, engines, workflow with: inputs, runner images)",
+      "matchDepTypes": [
+        "pnpm.overrides",
+        "overrides",
+        "engines",
+        "packageManager",
+        "pnpm",
+        "uses-with",
+        "github-runner"
+      ],
+      "enabled": false
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "rangeStrategy": "bump",
+      "addLabels": [
+        "npm"
+      ]
+    },
+    {
+      "matchManagers": [
+        "gomod"
+      ],
+      "addLabels": [
+        "go"
+      ]
+    },
+    {
+      "matchManagers": [
+        "cargo"
+      ],
+      "addLabels": [
+        "rust"
+      ]
+    },
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "addLabels": [
+        "github-actions"
+      ]
+    },
+    {
+      "matchDatasources": [
+        "docker"
+      ],
+      "addLabels": [
+        "docker"
+      ]
+    },
+    {
+      "description": "An Expo SDK major is a coordinated `npx expo install --fix` move done by hand (#8687)",
+      "matchPackageNames": [
+        "expo",
+        "expo-*",
+        "@expo/**",
+        "*-expo"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "react-native is pinned by the Expo SDK; bump it with the SDK migration",
+      "matchPackageNames": [
+        "react-native"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Node base images stay on the LTS major (oidc-provider rejects non-LTS)",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "node"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "groupName": "expo-sdk",
+      "matchPackageNames": [
+        "expo",
+        "expo-*",
+        "@expo/**",
+        "*-expo"
+      ]
+    },
+    {
+      "groupName": "mobile",
+      "matchPackageNames": [
+        "react-native-*",
+        "@react-native*/**",
+        "metro",
+        "metro-*"
+      ]
+    },
+    {
+      "description": "Reanimated and Worklets have tight peer/ABI coupling",
+      "groupName": "react-native-animation",
+      "matchPackageNames": [
+        "react-native-reanimated",
+        "react-native-worklets"
+      ]
+    },
+    {
+      "groupName": "typescript-tooling",
+      "matchPackageNames": [
+        "typescript",
+        "@types/**",
+        "tsup",
+        "tsx"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "groupName": "react",
+      "matchPackageNames": [
+        "react",
+        "react-dom",
+        "@types/react*"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "groupName": "astro",
+      "matchPackageNames": [
+        "astro",
+        "@astrojs/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "groupName": "tanstack",
+      "matchPackageNames": [
+        "@tanstack/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "groupName": "tailwind",
+      "matchPackageNames": [
+        "tailwindcss",
+        "@tailwindcss/**",
+        "autoprefixer",
+        "postcss"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "groupName": "hono",
+      "matchPackageNames": [
+        "hono",
+        "@hono/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "groupName": "drizzle",
+      "matchPackageNames": [
+        "drizzle-orm",
+        "drizzle-kit"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "groupName": "testing",
+      "matchPackageNames": [
+        "vitest",
+        "@vitest/**",
+        "@testing-library/**",
+        "playwright",
+        "@playwright/test"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "groupName": "linting",
+      "matchPackageNames": [
+        "eslint",
+        "@eslint/**",
+        "prettier"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "description": "agent-sdk peers on sdk",
+      "groupName": "anthropic",
+      "matchPackageNames": [
+        "@anthropic-ai/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "description": "Routine Go bumps arrive as one PR",
+      "groupName": "go-minor-patch",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "description": "AWS SDK modules ship together",
+      "groupName": "aws-sdk-go",
+      "matchPackageNames": [
+        "github.com/aws/aws-sdk-go-v2{/,}**",
+        "github.com/aws/smithy-go"
+      ]
+    },
+    {
+      "groupName": "github-actions",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ]
+    },
+    {
+      "description": "One PR repo-wide for base-image tag bumps (six PRs for one node digest on 2026-09-18); reviewed by hand",
+      "groupName": "docker-base-images",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "description": "Same-tag digest refreshes merge on green as one PR",
+      "groupName": "docker-digests",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ]
+    },
+    {
+      "description": "RustCrypto crates share the digest core and break when bumped alone (#1082/#1083)",
+      "groupName": "rustcrypto",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchPackageNames": [
+        "sha2",
+        "sha1",
+        "hmac",
+        "digest",
+        "md-5",
+        "cipher",
+        "aes*",
+        "crypto-common"
+      ]
+    },
+    {
+      "description": "Tauri crates and @tauri-apps/* npm packages in one PR across helper, viewer and the workspace (scripts/check-tauri-versions.mjs)",
+      "groupName": "tauri",
+      "matchPackageNames": [
+        "@tauri-apps/**",
+        "tauri",
+        "tauri-*"
+      ]
+    }
+  ]
+}
