@@ -1,0 +1,144 @@
+# Emergency images for OpsNrunning production, built from this `prod` branch.
+# See PROD-BRANCH.md for how `prod` moves to a new upstream release.
+name: Emergency images
+
+on:
+  workflow_dispatch:
+    inputs:
+      services:
+        description: Services to build, space-separated
+        default: api web portal binaries
+        type: string
+  push:
+    branches: [prod]
+
+permissions: {}
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      services: ${{ steps.resolve.outputs.services }}
+      tag: ${{ steps.resolve.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - id: resolve
+        env:
+          SERVICES: ${{ inputs.services || 'api web portal binaries' }}
+        run: |
+          set -euo pipefail
+          for service in $SERVICES; do
+            [[ " api web portal binaries " == *" $service "* ]] || { echo "::error::unknown service: $service"; exit 1; }
+          done
+          # The nearest upstream release tag in prod's history: the release prod was reset to.
+          declare -A tags
+          while read -r sha ref; do
+            tag="${ref#refs/tags/}"
+            tag="${tag%^\{\}}"
+            # A release tag wins over a release candidate on the same commit.
+            [[ -n "${tags[$sha]:-}" && "$tag" == *-* ]] || tags[$sha]="$tag"
+          done < <(git ls-remote --tags https://github.com/LanternOps/breeze.git 'v*')
+          base=""
+          for commit in $(git rev-list HEAD); do
+            if [[ -n "${tags[$commit]:-}" ]]; then base="${tags[$commit]}"; break; fi
+          done
+          [[ -n "$base" ]] || { echo "::error::prod is not based on an upstream release tag"; exit 1; }
+          echo "services=$(jq -cn --arg s "$SERVICES" '$s | split(" ") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
+          echo "tag=${base}-emergency-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.resolve.outputs.services) }}
+    env:
+      SERVICE: ${{ matrix.service }}
+      TAG: ${{ needs.resolve.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - id: names
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/breeze-${SERVICE}" >> "$GITHUB_OUTPUT"
+          version="${TAG%%-emergency-*}"
+          echo "version=${version#v}" >> "$GITHUB_OUTPUT"
+
+      # Agent, viewer and helper binaries need upstream's signing keys, so the
+      # binaries image keeps upstream's signed files for the release on a rebuilt base.
+      - name: Stage upstream's signed binaries
+        if: matrix.service == 'binaries'
+        env:
+          UPSTREAM: ghcr.io/lanternops/breeze/binaries:${{ steps.names.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/amd64 "$UPSTREAM"
+          docker create --name upstream "$UPSTREAM"
+          docker cp upstream:/binaries staging
+          echo "Upstream binaries: $(docker image inspect --format '{{index .RepoDigests 0}}' "$UPSTREAM")" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: ${{ matrix.service == 'binaries' && 'staging' || '.' }}
+          file: ${{ matrix.service == 'binaries' && 'docker/Dockerfile.binaries' || format('apps/{0}/Dockerfile', matrix.service) }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.names.outputs.image }}:${{ env.TAG }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          build-args: |
+            APP_VERSION=${{ steps.names.outputs.version }}
+            PUBLIC_APP_VERSION=${{ steps.names.outputs.version }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha,scope=emergency-${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=emergency-${{ matrix.service }}
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - env:
+          IMAGE: ${{ steps.names.outputs.image }}@${{ steps.push.outputs.digest }}
+          IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
+        run: |
+          set -euo pipefail
+          cosign sign --yes "$IMAGE"
+          cat >> "$GITHUB_STEP_SUMMARY" <<SUMMARY
+          ### ${SERVICE}
+
+          \`${IMAGE}\`
+
+          In OpsNrunning:
+
+          \`\`\`bash
+          breeze-ops prod patch ${SERVICE} ${IMAGE}
+          \`\`\`
+
+          Verify:
+
+          \`\`\`bash
+          cosign verify ${IMAGE} --certificate-identity '${IDENTITY}' --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          \`\`\`
+          SUMMARY
