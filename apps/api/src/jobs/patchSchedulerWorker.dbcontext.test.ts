@@ -111,6 +111,8 @@ const resolveMaintenanceSettingsForDevices = vi.fn(async (_deviceIds: readonly s
   return new Map<string, null>();
 });
 vi.mock('../services/maintenanceWindowBatch', () => ({ resolveMaintenanceSettingsForDevices }));
+// No known zones: no policy is skipped, and every select below is one of the full path.
+vi.mock('../services/orgTimezones', () => ({ loadOrgTimezones: vi.fn(async () => new Map()) }));
 const winnerDepths: number[] = [];
 type Winner = { configPolicyId: string; featurePolicyId: string | null; assignmentLevel: string } | null;
 let winnerFor: (deviceId: string) => Winner = () => null;

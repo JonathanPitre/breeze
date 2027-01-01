@@ -62,6 +62,7 @@ import {
   isLateSlot,
   openScheduleScan,
 } from '../services/scheduleLookback';
+import { loadOrgTimezones } from '../services/orgTimezones';
 import { devicesUnchangedSince, patchPoliciesChangedAt } from '../services/patchRunPolicy';
 
 const { db } = dbModule;
@@ -586,6 +587,35 @@ async function hasExistingOccurrenceJob(
   });
 }
 
+/**
+ * Every zone that a device of each policy's owner (an organization, or a partner
+ * with all of its organizations) can resolve to. Run it in a system context.
+ * An owner with a zone that is not known has no entry.
+ */
+async function loadZonesByOwner(
+  policies: { policyOrgId: string | null; policyPartnerId: string | null }[],
+): Promise<Map<string, Set<string>>> {
+  const orgIdsByOwner = new Map<string, string[]>();
+  const partnerIds = new Set<string>();
+  for (const { policyOrgId, policyPartnerId } of policies) {
+    if (policyOrgId) orgIdsByOwner.set(policyOrgId, [policyOrgId]);
+    else if (policyPartnerId) partnerIds.add(policyPartnerId);
+  }
+  if (partnerIds.size > 0) {
+    const orgs = await db.select({ id: organizations.id, partnerId: organizations.partnerId })
+      .from(organizations).where(inArray(organizations.partnerId, [...partnerIds]));
+    for (const partnerId of partnerIds) orgIdsByOwner.set(partnerId, orgs.filter((org) => org.partnerId === partnerId).map(({ id }) => id));
+  }
+
+  const timezones = await loadOrgTimezones([...new Set([...orgIdsByOwner.values()].flat())]);
+  const zonesByOwner = new Map<string, Set<string>>();
+  for (const [owner, orgIds] of orgIdsByOwner) {
+    if (!orgIds.every((id) => timezones.has(id))) continue;
+    zonesByOwner.set(owner, new Set(orgIds.flatMap((id) => [...timezones.get(id)!.zones])));
+  }
+  return zonesByOwner;
+}
+
 async function scanAndCreateJobs(): Promise<{
   created: number;
   scanned: number;
@@ -645,6 +675,18 @@ async function scanAndCreateJobs(): Promise<{
     .where(eq(configPolicyEffectiveFeatureLinks.featureType, 'patch'))
   );
 
+  // Only saves work, so a failed read means every policy takes the full path.
+  // It has a context of its own, and the catch is outside it.
+  let zonesByOwner = new Map<string, Set<string>>();
+  try {
+    if (patchPoliciesWithSchedules.length > 0) {
+      zonesByOwner = await runWithSystemDbAccess(() => loadZonesByOwner(patchPoliciesWithSchedules));
+    }
+  } catch (err) {
+    console.error('[PatchScheduler] Failed to check which policies have an occurrence due; checking all of them:', err);
+    captureException(err, undefined, { patch_scheduler_stage: 'due-check-failed' });
+  }
+
   for (const row of patchPoliciesWithSchedules) {
     try {
       // Partner-wide policies (org_id NULL, #1724) DO carry patch feature links —
@@ -668,6 +710,11 @@ async function scanAndCreateJobs(): Promise<{
         );
         continue;
       }
+
+      // After `schedulable` is set: a closer policy blocks a farther one whether or not it is due.
+      const zones = zonesByOwner.get(policyOrgId ?? policyPartnerId ?? '');
+      const policyMinutes = minutes(row.configPolicyId);
+      if (zones && ![...zones].some((zone) => findDueOccurrence(policyLocal.settings, zone, policyMinutes))) continue;
 
       const assignments = await runWithSystemDbAccess(() =>
         db
@@ -713,7 +760,7 @@ async function scanAndCreateJobs(): Promise<{
 
       const dueGroups: DueGroup[] = [];
       for (const group of groupedContexts.values()) {
-        const due = findDueOccurrence(policyLocal.settings, group.timezone, minutes(row.configPolicyId));
+        const due = findDueOccurrence(policyLocal.settings, group.timezone, policyMinutes);
         if (!due) continue;
         let { deviceIds } = group;
         if (isLateSlot(due.slot, now)) {
